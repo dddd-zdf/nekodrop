@@ -1,0 +1,46 @@
+name: PR 278 RTL8922AE test radio
+on:
+  push:
+    branches: [codex/pr278-radio-test-builds]
+permissions:
+  contents: read
+jobs:
+  radio:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch RTL8922AE firmware
+        shell: pwsh
+        run: .\scripts\fetch-deps.ps1 -Rtw89Only
+      - name: Build and test RTL8922AE radio
+        shell: pwsh
+        run: .\scripts\build-radio-rtw89.ps1
+      - name: Package test radio
+        shell: pwsh
+        run: |
+          $package = New-Item -ItemType Directory pr278-radio
+          $binary = Copy-Item build/rtw89radio/nekodrop-radio-rtw89.exe $package -PassThru
+          "$((Get-FileHash $binary.FullName).Hash) *$($binary.Name)" |
+            Set-Content (Join-Path $package SHA256.txt) -Encoding ascii
+          @'
+          # NekoDrop PR #278 - RTL8922AE test radio
+
+          This radio enables TX A-MSDU when the receiver agrees. The radio source
+          matches NekoDrop PR #278 commit 33e5810743d160414c1a9d99596a4d6525a7d82d.
+
+          1. Quit NekoDrop and wait for the RTL8922AE to return to Windows.
+             Check that nekodrop-radio-rtw89.exe is absent from Task Manager.
+          2. Back up the installed nekodrop-radio-rtw89.exe in NekoDrop's radio
+             folder (normally C:\Program Files\nekodrop\radio). Replace only
+             that executable with the one in this ZIP. Windows requires admin access.
+          3. Open NekoDrop and repeat the original #265 test from the main panel
+             using the same 1 GiB file, PC, iPhone, and channel. Try two runs in
+             each direction and attach the built-in diagnostic report to #265.
+          4. To roll back, quit NekoDrop, wait for the radio to return to Windows
+             and restore the backed-up executable.
+          '@ | Set-Content (Join-Path $package README.txt) -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nekodrop-pr278-rtl8922ae-tx-amsdu
+          path: pr278-radio/
+          if-no-files-found: error
